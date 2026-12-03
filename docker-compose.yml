@@ -72,7 +72,7 @@ services:
 
   # ---------------------------------------------------------------- Postgres, one per service
   postgres-orders:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: orders
@@ -89,7 +89,7 @@ services:
       retries: 10
 
   postgres-inventory:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: inventory
@@ -106,7 +106,7 @@ services:
       retries: 10
 
   postgres-payments:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: payments
@@ -123,7 +123,7 @@ services:
       retries: 10
 
   postgres-identity:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: identity
@@ -140,7 +140,7 @@ services:
       retries: 10
 
   postgres-ai:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ecommerce_ai
@@ -433,7 +433,7 @@ services:
   # File provider only (gateway/, mounted read-only); no Docker socket; dashboard and API off.
   gateway:
     profiles: ["apps"]
-    image: traefik:v3.7
+    image: traefik:v3.8
     restart: unless-stopped
     depends_on:
       identity:
@@ -460,7 +460,7 @@ services:
   # 9081 (Inventory), 9080 (Notifications), 9002 (AI). Bound to loopback, never exposed.
   gateway-debug:
     profiles: ["gateway-debug"]
-    image: traefik:v3.7
+    image: traefik:v3.8
     restart: "no"
     volumes:
       - ./gateway/debug:/etc/traefik:ro

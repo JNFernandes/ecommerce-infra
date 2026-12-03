@@ -321,11 +321,13 @@ is not mounted, and the dashboard and API are off.
 | `/api/ai/health` | `ai:8002` | `/health` | liveness; stricter rate limit (below) |
 | `/api/ai/chat/conversations[/{id}]` | `ai:8002` | `/chat/conversations[/{id}]` | the customer's chat conversations (create, list, read, delete) |
 | `/api/ai/chat/conversations/{id}/messages` | `ai:8002` | `/chat/conversations/{id}/messages` | streamed answer (SSE); no buffering or compression, body limited to 16 KB by ecommerce-ai |
+| `/api/ai/chat/conversations/{id}/approvals/{approvalId}` | `ai:8002` | `/chat/conversations/{id}/approvals/{approvalId}` | the customer's approve/reject decision; streamed answer (SSE), same chain as the messages route |
 
 AI is routed by **allowlist**: each AI endpoint is added to the rule in `gateway/dynamic/routes.yml`
-explicitly, never a whole `/api/ai/` prefix. The chat stream route uses the `api-stream` chain
-(the `api` chain without `body-limit` and `compress`): the buffering body limit would hold the
-whole SSE response back, so ecommerce-ai enforces its own 16 KB limit (`413 PAYLOAD_TOO_LARGE`).
+explicitly, never a whole `/api/ai/` prefix. The chat stream and approval decision routes use
+the `api-stream` chain (the `api` chain without `body-limit` and `compress`): the buffering body
+limit would hold the whole SSE response back, so ecommerce-ai enforces its own 16 KB limit
+(`413 PAYLOAD_TOO_LARGE`).
 The frozen chat contract is `docs/chat-contract.md` in ecommerce-ai.
 
 **`/mcp` is not exposed through the gateway** (`/api/ai/mcp` answers `404`, which the CI smoke test

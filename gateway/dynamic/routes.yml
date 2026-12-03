@@ -13,6 +13,8 @@
 #   /api/ai/chat/conversations[/{id}]     -> ai:8002/chat/conversations[/{id}]
 #   /api/ai/chat/conversations/{id}/messages -> ai:8002/... (SSE stream: no buffering, the
 #                                            service limits the body to 16 KB itself)
+#   /api/ai/chat/conversations/{id}/approvals/{approvalId} -> ai:8002/... (the customer's
+#                                            decision; its answer is an SSE stream, as above)
 # Anything else (JWKS, Swagger UIs, other health checks, actuator, /api/ai/mcp) has no route
 # and answers 404.
 
@@ -79,6 +81,13 @@ http:
     ai-chat-stream:
       entryPoints: [web]
       rule: PathRegexp(`^/api/ai/chat/conversations/[^/]+/messages$`)
+      middlewares: [rate-limit-ai, api-stream, strip-ai]
+      service: ai
+    # The customer's approve/reject decision on a pending action. Its answer is also an SSE
+    # stream (it starts with approval.resolved), so it uses api-stream like the messages route.
+    ai-chat-decision:
+      entryPoints: [web]
+      rule: PathRegexp(`^/api/ai/chat/conversations/[^/]+/approvals/[^/]+$`)
       middlewares: [rate-limit-ai, api-stream, strip-ai]
       service: ai
 

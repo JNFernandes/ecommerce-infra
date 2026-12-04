@@ -15,6 +15,8 @@
 #                                            service limits the body to 16 KB itself)
 #   /api/ai/chat/conversations/{id}/approvals/{approvalId} -> ai:8002/... (the customer's
 #                                            decision; its answer is an SSE stream, as above)
+#   /api/ai/usage/summary                 -> ai:8002/usage/summary (admin; ecommerce-ai
+#                                            enforces ADMIN itself)
 # Anything else (JWKS, Swagger UIs, other health checks, actuator, /api/ai/mcp) has no route
 # and answers 404.
 
@@ -89,6 +91,12 @@ http:
       entryPoints: [web]
       rule: PathRegexp(`^/api/ai/chat/conversations/[^/]+/approvals/[^/]+$`)
       middlewares: [rate-limit-ai, api-stream, strip-ai]
+      service: ai
+    # US-07 admin usage summary: a plain JSON GET; ecommerce-ai enforces ADMIN itself.
+    ai-usage:
+      entryPoints: [web]
+      rule: Path(`/api/ai/usage/summary`)
+      middlewares: [rate-limit-ai, api, strip-ai]
       service: ai
 
   middlewares:

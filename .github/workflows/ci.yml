@@ -75,6 +75,13 @@ jobs:
           [ "$code" = 502 ] || fail "chat stream route is buffered ($code)"
           code=$(head -c 1100000 /dev/zero | curl -s -o /dev/null -w '%{http_code}' -X POST                    $G/api/ai/chat/conversations/c1/approvals/a1 -H 'content-type: application/json'                    --data-binary @-)
           [ "$code" = 502 ] || fail "approval decision route is buffered ($code)"
+          # The admin usage summary is allowlisted by exact path; its neighbours are not.
+          code=$(curl -s -o /dev/null -w '%{http_code}' $G/api/ai/usage/summary)
+          [ "$code" = 502 ] || fail "/api/ai/usage/summary is not routed to ai ($code)"
+          for p in /api/ai/usage /api/ai/usage/ /api/ai/usage/summary/x; do
+            code=$(curl -s -o /dev/null --path-as-is -w '%{http_code}' "$G$p")
+            [ "$code" = 404 ] || fail "$p is routed through the gateway ($code)"
+          done
           code=$(curl -s -o /dev/null -w '%{http_code}' $G/dashboard/)
           [ "$code" = 404 ] || fail "dashboard reachable ($code)"
 

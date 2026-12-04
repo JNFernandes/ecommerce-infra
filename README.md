@@ -322,6 +322,7 @@ is not mounted, and the dashboard and API are off.
 | `/api/ai/chat/conversations[/{id}]` | `ai:8002` | `/chat/conversations[/{id}]` | the customer's chat conversations (create, list, read, delete) |
 | `/api/ai/chat/conversations/{id}/messages` | `ai:8002` | `/chat/conversations/{id}/messages` | streamed answer (SSE); no buffering or compression, body limited to 16 KB by ecommerce-ai |
 | `/api/ai/chat/conversations/{id}/approvals/{approvalId}` | `ai:8002` | `/chat/conversations/{id}/approvals/{approvalId}` | the customer's approve/reject decision; streamed answer (SSE), same chain as the messages route |
+| `/api/ai/usage/summary` | `ai:8002` | `/usage/summary` | admin usage and cost summary (plain JSON `GET`, `api` chain); ecommerce-ai enforces `ADMIN` |
 
 AI is routed by **allowlist**: each AI endpoint is added to the rule in `gateway/dynamic/routes.yml`
 explicitly, never a whole `/api/ai/` prefix. The chat stream and approval decision routes use

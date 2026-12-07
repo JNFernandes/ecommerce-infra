@@ -82,8 +82,22 @@ jobs:
             code=$(curl -s -o /dev/null --path-as-is -w '%{http_code}' "$G$p")
             [ "$code" = 404 ] || fail "$p is routed through the gateway ($code)"
           done
-          code=$(curl -s -o /dev/null -w '%{http_code}' $G/dashboard/)
-          [ "$code" = 404 ] || fail "dashboard reachable ($code)"
+          # Dashboard and API are off: Traefik's API paths fall under /api and answer 404 (the
+          # /dashboard/ path itself belongs to the web route below).
+          for p in /api/rawdata /api/overview /api/http/routers; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$G$p")
+            [ "$code" = 404 ] || fail "Traefik API reachable at $p ($code)"
+          done
+
+          # Every path outside /api goes to the web app (absent here: 502); /api never does.
+          for p in / /orders /products/SKU-001 /dashboard/ /apix; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$G$p")
+            [ "$code" = 502 ] || fail "$p is not routed to web ($code)"
+          done
+          for p in /api /api/ /api/unknown /api/orders-x; do
+            code=$(curl -s -o /dev/null --path-as-is -w '%{http_code}' "$G$p")
+            [ "$code" = 404 ] || fail "$p is not a gateway 404 ($code)"
+          done
 
           pre() { curl -s -D - -o /dev/null -X OPTIONS $G/api/orders -H "Origin: $1" \
                     -H 'Access-Control-Request-Method: POST' | tr -d '\r'; }

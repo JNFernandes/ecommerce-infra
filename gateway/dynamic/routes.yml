@@ -17,8 +17,12 @@
 #                                            decision; its answer is an SSE stream, as above)
 #   /api/ai/usage/summary                 -> ai:8002/usage/summary (admin; ecommerce-ai
 #                                            enforces ADMIN itself)
-# Anything else (JWKS, Swagger UIs, other health checks, actuator, /api/ai/mcp) has no route
-# and answers 404.
+# Any other /api path (JWKS, Swagger UIs, other health checks, actuator, /api/ai/mcp) has no
+# route and answers 404 at the gateway.
+#
+# Web app (same origin as the APIs, so no CORS):
+#   every path outside /api                -> web:8080 (unchanged; nginx serves the SPA shell for
+#                                            client routes such as /orders)
 
 http:
   routers:
@@ -99,6 +103,18 @@ http:
       middlewares: [rate-limit-ai, api, strip-ai]
       service: ai
 
+    # The web app: everything that is not /api. Priority 1 (the lowest) so every API router wins,
+    # and the rule excludes /api itself, so an unknown /api path still answers 404 here instead of
+    # reaching nginx. No cors (same origin) and no security-headers: nginx sets the app's own
+    # (CSP default-src 'self'; the API chain's default-src 'none' would block the SPA). No
+    # compress either: nginx already gzips.
+    web:
+      entryPoints: [web]
+      priority: 1
+      rule: PathPrefix(`/`) && !Path(`/api`) && !PathPrefix(`/api/`)
+      middlewares: [rate-limit-global, web-headers]
+      service: web
+
   middlewares:
     # Applied to every route, in this order.
     api:
@@ -167,6 +183,13 @@ http:
     compress:
       compress: {}
 
+    # The web route: only hides the server software; nginx sets the security headers.
+    web-headers:
+      headers:
+        customResponseHeaders:
+          Server: ""
+          X-Powered-By: ""
+
     strip-api:
       stripPrefix:
         prefixes: ["/api"]
@@ -196,3 +219,12 @@ http:
     ai:
       loadBalancer:
         servers: [{ url: "http://ai:8002" }]
+        # Write every chunk to the client as soon as it arrives: the SSE answers (messages and
+        # approvals) must not wait for the default 100 ms flush timer. Traefik also detects
+        # text/event-stream itself; this keeps the behaviour explicit. Plain JSON answers are
+        # unaffected (one write each).
+        responseForwarding:
+          flushInterval: "-1ms"
+    web:
+      loadBalancer:
+        servers: [{ url: "http://web:8080" }]

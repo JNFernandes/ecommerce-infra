@@ -428,14 +428,41 @@ services:
       retries: 6
       start_period: 20s
 
+  # The web app (ecommerce-web): the SPA's static build served by unprivileged nginx on 8080, with
+  # its own security headers (CSP included). No host port: the browser reaches it through the
+  # gateway at http://localhost:8090, the same origin as the APIs, so no CORS is involved
+  # (docker-compose.dev.yml publishes it for debugging). Rebuild after a change in
+  # ../ecommerce-web with `docker compose build web`. WEB_IMAGE names the image: the local build by
+  # default, or a published tag later (`docker compose pull web`, then `up -d --no-build web`).
+  web:
+    profiles: ["apps"]
+    image: ${WEB_IMAGE:-ecommerce-web:local}
+    build:
+      context: ../ecommerce-web
+      dockerfile: Dockerfile
+    restart: on-failure
+    # As the image is meant to run (ecommerce-web README, "Docker"): nginx writes only to /tmp.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
   # ---------------------------------------------------------------- API gateway (Traefik)
-  # The only published entry to the application APIs: http://localhost:8090/api/...
+  # The only published entry: the web app at http://localhost:8090/ and the application APIs at
+  # http://localhost:8090/api/...
   # File provider only (gateway/, mounted read-only); no Docker socket; dashboard and API off.
   gateway:
     profiles: ["apps"]
     image: traefik:v3.8
     restart: unless-stopped
     depends_on:
+      web:
+        condition: service_started
       identity:
         condition: service_started
       orders:

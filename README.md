@@ -15,9 +15,28 @@ the services from their sibling repositories.
 | Inventory | `../ecommerce-inventory` | Spring Boot, Flyway | Reserves stock for each placed order, releases it when the order is cancelled; read-only products API |
 | Notifications | `../ecommerce-notifications` | Python, FastAPI, MongoDB | Records a customer notification for each order event (sending is simulated); read-only HTTP API |
 | Identity | `../ecommerce-identity` | NestJS, TypeORM | Users, credentials and sessions; issues the RS256 JWTs (JWKS at `/.well-known/jwks.json`); publishes `identity.user-registered` |
+| Web | `../ecommerce-web` | React SPA, nginx | The storefront and admin UI, served through the gateway at http://localhost:8090 (same origin as the APIs) |
 | AI | `../ecommerce-ai` | Python, FastAPI, PostgreSQL | Planned: MCP tools over the platform APIs, triage of failed orders (`ai.order-triage-completed`), a conversational assistant. Bootstrap today: health and readiness only |
 
 ## Architecture
+
+The browser talks to one origin, the gateway, for both the app and the APIs:
+
+```
+                         Browser ── http://localhost:8090
+                                │
+                   ┌────────────▼────────────┐
+                   │   gateway (Traefik)     │
+                   └──┬───────────────────┬──┘
+       every path outside /api            │ /api/...  (prefix stripped per route, see API gateway)
+                      │                   │
+              ┌───────▼───────┐   Identity · Orders · Inventory · Notifications · AI
+              │ web (nginx)   │
+              │ SPA + headers │
+              └───────────────┘
+```
+
+Behind the gateway, the services coordinate through Kafka only:
 
 ```
                  REST :3000 / GraphQL :3000/graphql
@@ -69,12 +88,13 @@ API are specified in [docs/events.md](docs/events.md).
   ├── ecommerce-inventory/
   ├── ecommerce-notifications/
   ├── ecommerce-identity/
-  └── ecommerce-ai/
+  ├── ecommerce-ai/
+  └── ecommerce-web/
   ```
 
 - For Identity: Node.js 20+ on the host, once, to generate its signing key (see [First run](#first-run)).
 - Free host ports: 5432, 5433, 5434, 5435, 5436, 8090 (gateway), 8080 (only with `tools`), 9092, 27017;
-  with `docker-compose.dev.yml` also 3000, 3001, 8000, 8002, 8081.
+  with `docker-compose.dev.yml` also 3000, 3001, 8000, 8002, 8081, 8083.
 
 ## First run
 
@@ -105,15 +125,28 @@ your IDE against `localhost`:
 docker compose up -d
 ```
 
-Everything, with the services built from the sibling repositories:
+Everything, with the services and the web app built from the sibling repositories:
 
 ```bash
 docker compose --profile apps up -d --build
 ```
 
+Then open **http://localhost:8090**: the web app, whose API calls go to the same origin
+(`/api/...`). To start or update only the web app (the gateway must be running to reach it):
+
+```bash
+docker compose up -d web            # naming the service enables its "apps" profile
+docker compose build web            # rebuild the image after a change in ../ecommerce-web
+docker compose up -d web            # then replace the running container
+```
+
+The image is `ecommerce-web:local` by default. `WEB_IMAGE` names another one, for a published
+image later: `WEB_IMAGE=<registry>/ecommerce-web:<tag> docker compose pull web`, then
+`docker compose up -d --no-build web`.
+
 Add `--profile tools` to either command to also start Kafka UI on http://localhost:8080.
 
-`docker compose --profile apps ps` should show `orders`, `inventory`, `notifications`, `identity` and `ai` as `healthy`,
+`docker compose --profile apps ps` should show `orders`, `inventory`, `notifications`, `identity`, `ai` and `web` as `healthy`,
 `payments` and `gateway` as `Up` (no healthcheck). Add `-a` to also see `kafka-init` and `orders-seed`,
 which should both be `Exited (0)`.
 
@@ -149,6 +182,7 @@ and the internal port.
 | Component | Host | Internal | Database | User / password |
 |---|---|---|---|---|
 | API gateway (`apps` profile; see [API gateway](#api-gateway)) | `localhost:8090/api/...` | | | |
+| Web app (`apps` profile) | via gateway `localhost:8090/` (dev override: `localhost:8083`) | `web:8080` | | |
 | Orders (REST, GraphQL at `/graphql`, Swagger at `/api`) | via gateway `/api/orders`, `/api/graphql` | `orders:3000` | | |
 | Inventory (products API, Swagger UI at `/swagger-ui.html`, health at `/actuator/health`) | via gateway `/api/inventory/products` | `inventory:8081` | | |
 | Notifications (read API, docs at `/docs`, health at `/health/ready`) | via gateway `/api/notifications` | `notifications:8000` | | |
@@ -268,6 +302,11 @@ Notifications. Both start without Identity (`depends_on` is `service_started` on
 
 ### CORS
 
+The web app needs none: the gateway serves it and the APIs from the same origin
+(`http://localhost:8090`), and in development the Vite dev server proxies `/api` to the gateway.
+The web route has no CORS middleware. The CORS below is only for other browser origins calling
+the APIs.
+
 The gateway answers CORS for every API: `GATEWAY_CORS_ORIGINS` (comma-separated exact origins,
 default `http://localhost:5173`). Set it in the host environment before `up`:
 
@@ -300,10 +339,10 @@ only, see [docs/events.md](docs/events.md#ai-events)).
 
 ## API gateway
 
-With `--profile apps`, a Traefik gateway is the only published entry to the application APIs:
-**http://localhost:8090/api/...**. Orders, Identity, Inventory, Notifications and AI publish no host
-port (the databases, Kafka and MongoDB keep theirs for the infra-only workflow). Configuration
-only, in [`gateway/`](gateway) (mounted read-only): `traefik.yml` (static) and
+With `--profile apps`, a Traefik gateway is the only published entry to the web app,
+**http://localhost:8090/**, and to the application APIs, **http://localhost:8090/api/...**. Orders,
+Identity, Inventory, Notifications, AI and Web publish no host port (the databases, Kafka and
+MongoDB keep theirs for the infra-only workflow). Configuration only, in [`gateway/`](gateway) (mounted read-only): `traefik.yml` (static) and
 `dynamic/routes.yml` (routes, middlewares). Traefik uses the file provider only: the Docker socket
 is not mounted, and the dashboard and API are off.
 
@@ -323,12 +362,34 @@ is not mounted, and the dashboard and API are off.
 | `/api/ai/chat/conversations/{id}/messages` | `ai:8002` | `/chat/conversations/{id}/messages` | streamed answer (SSE); no buffering or compression, body limited to 16 KB by ecommerce-ai |
 | `/api/ai/chat/conversations/{id}/approvals/{approvalId}` | `ai:8002` | `/chat/conversations/{id}/approvals/{approvalId}` | the customer's approve/reject decision; streamed answer (SSE), same chain as the messages route |
 | `/api/ai/usage/summary` | `ai:8002` | `/usage/summary` | admin usage and cost summary (plain JSON `GET`, `api` chain); ecommerce-ai enforces `ADMIN` |
+| every path outside `/api` | `web:8080` | unchanged | the web app: `/`, `/assets/...`, and client routes such as `/orders`, which nginx answers with the SPA shell. Priority `1` (the lowest), so every API route wins |
+
+**Web route.** Its rule is ``PathPrefix(`/`) && !Path(`/api`) && !PathPrefix(`/api/`)``. An `/api`
+path that no API route matches still answers `404` at the gateway and never reaches nginx (which
+also answers `404` for `/api/` itself, as a second guard). The route uses only the global rate
+limit and removes the `Server` header. It skips the API security headers and `compress`, because
+nginx in the web image sets the app's own headers (`Content-Security-Policy: default-src 'self'; …`,
+`X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`; source of
+truth: `docs/security-headers.md` in ecommerce-web) and gzips. The API CSP
+`default-src 'none'` would block the app. It has no CORS (same origin) and no body limit (the app
+is static `GET`s).
 
 AI is routed by **allowlist**: each AI endpoint is added to the rule in `gateway/dynamic/routes.yml`
 explicitly, never a whole `/api/ai/` prefix. The chat stream and approval decision routes use
 the `api-stream` chain (the `api` chain without `body-limit` and `compress`): the buffering body
 limit would hold the whole SSE response back, so ecommerce-ai enforces its own 16 KB limit
 (`413 PAYLOAD_TOO_LARGE`).
+
+**Streaming (SSE) without buffering.** The `ai` backend has
+`loadBalancer.responseForwarding.flushInterval: -1ms` in `gateway/dynamic/routes.yml`: Traefik
+writes each chunk to the browser as soon as ecommerce-ai sends it, instead of every 100 ms (the
+default). Traefik also flushes `text/event-stream` responses immediately on its own; the setting
+keeps that explicit. Together with `api-stream` (no buffering, no compression) and the entrypoint's
+300 s `writeTimeout`, events such as `message.start`, `tool.call` and each `token` reach the
+browser when they are produced. To check it:
+`curl -N -X POST localhost:8090/api/ai/chat/conversations/<id>/messages -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"content":"hi"}'`
+prints the events one by one, not all at the end.
+
 The frozen chat contract is `docs/chat-contract.md` in ecommerce-ai.
 
 **`/mcp` is not exposed through the gateway** (`/api/ai/mcp` answers `404`, which the CI smoke test
@@ -339,13 +400,15 @@ surface of a tool layer meant to drive an LLM, and it has no browser use. Agents
 internal network at `http://ai:8002/mcp` with the caller's token. For local debugging use the dev
 override (`localhost:8002/mcp`).
 
-Everything else answers `404` at the gateway: JWKS (`/.well-known/jwks.json`, which Orders and
+Every other `/api` path answers `404` at the gateway: JWKS (`/.well-known/jwks.json`, which Orders and
 Notifications fetch over the internal network), Swagger UIs and OpenAPI documents, `/health*`,
-`/actuator/*`, the Traefik dashboard.
+`/actuator/*`, the Traefik API (the dashboard is off; `/dashboard/` is just a client route of the
+web app).
 
 ### Middlewares
 
-Every route goes through, in order:
+Every API route goes through, in order (the web route only through the global rate limit, see
+[Routes](#routes)):
 
 | Middleware | Setting |
 |---|---|
@@ -365,7 +428,9 @@ while), 60 s idle keep-alive (entrypoint);
 ### Direct access for debugging
 
 `docker-compose.dev.yml` publishes the services' ports again (`3000`, `3001`, `8000`, `8002`, `8081`) and
-sets their own `CORS_ALLOWED_ORIGINS` to `http://localhost:5173`. The gateway keeps working
+sets their own `CORS_ALLOWED_ORIGINS` to `http://localhost:5173`. It also publishes the web
+container on `8083` (nginx alone; `8081` is Inventory's): `/api` answers `404` there, so use the
+gateway on `8090` for the working app. The gateway keeps working
 alongside:
 
 ```bash
@@ -395,7 +460,7 @@ instead, or the dev override.
 
 - **The gateway** is the single entry point. It limits request rates and body sizes, applies
   timeouts, answers CORS, adds the security headers, hides `Server` / `X-Powered-By`, and exposes
-  only the API routes above. It discards `X-Forwarded-*` headers sent by clients and sets its own.
+  only the API routes above and the web app (whose security headers come from its nginx). It discards `X-Forwarded-*` headers sent by clients and sets its own.
 - **The services still** verify every access token (signature against Identity's JWKS, issuer,
   audience, expiry), check roles and ownership, validate input, and apply their own CORS policy
   (empty behind the gateway, so they add no CORS headers) and Identity's own login and
@@ -553,7 +618,7 @@ dependency audits) run in their own repositories.
 
 | Workflow | When | Jobs |
 |---|---|---|
-| [CI](.github/workflows/ci.yml) | pull requests, pushes to `main` | **Compose config**: every file and profile combination validates (the sibling repos are not needed). **Gateway smoke test**: starts the gateway alone and checks the edge rules (JWKS and dashboard not exposed, CORS allow/deny, `413` over 1 MB, security headers, `429` on the auth rate limit). **Workflow lint**: actionlint (with shellcheck). |
+| [CI](.github/workflows/ci.yml) | pull requests, pushes to `main` | **Compose config**: every file and profile combination validates (the sibling repos are not needed). **Gateway smoke test**: starts the gateway alone and checks the edge rules (JWKS and Traefik API not exposed, non-`/api` paths routed to web and unknown `/api` paths `404`, CORS allow/deny, `413` over 1 MB, security headers, `429` on the auth rate limit). **Workflow lint**: actionlint (with shellcheck). |
 | [Security](.github/workflows/security.yml) | pull requests, pushes to `main`, Mondays 05:17 UTC | **Secrets**: gitleaks over the full history, fails on any finding. **CodeQL** for the workflows (language `actions`). **Image scan**: Trivy on every third-party image in the compose file (the list is read from `docker-compose.yml` on each run, so new services and Dependabot bumps are scanned without editing the workflow), SARIF in the Security tab. |
 | [Dependabot](.github/dependabot.yml) | weekly | One grouped PR for the compose images, one for the GitHub Actions. Postgres major versions are ignored: they cannot start on the existing volumes, so they are upgraded on purpose. |
 
@@ -620,7 +685,10 @@ rows alone.
 - **`orders-seed` fails with `relation "customers" does not exist`**: your `ecommerce-orders`
   checkout is older than the version that migrates on startup. Update it and rebuild with
   `--build`.
-- **Code changes not picked up**: add `--build` to `up`, so the images are rebuilt.
+- **Code changes not picked up**: add `--build` to `up`, so the images are rebuilt. For the web
+  app alone: `docker compose build web`, then `docker compose up -d web`.
+- **`502` on `localhost:8090/`**: the `web` container is not running or not healthy yet
+  (`docker compose ps web`, `docker compose logs web`).
 - **Orders stays `PENDING`**: check that `payments` and `inventory` are running and that
   `kafka-init` exited with code 0 (`docker compose --profile apps ps -a`). Any message that fails
   is retried and then dead-lettered; see each service's logs.
@@ -648,7 +716,7 @@ rows alone.
 - **Browser call blocked by CORS**: the page's origin is not in `GATEWAY_CORS_ORIGINS` (default
   `http://localhost:5173`). Set it in the host environment and recreate the containers with
   `docker compose --profile apps up -d` (see [CORS](#cors)).
-- **`port is already allocated` on 9092, 8090 or (with the dev override) 8000, 8081, 3001**: often another project's Kafka
+- **`port is already allocated` on 9092, 8090 or (with the dev override) 8000, 8081, 8083, 3001**: often another project's Kafka
   container, or a Notifications (`uvicorn --port 8000`), Inventory (Spring Boot, 8081) or Identity
   (`npm run start:dev`, 3001) dev server still running from the IDE. `docker ps` and
   `netstat -ano | findstr :8000` show the owner.
@@ -669,7 +737,7 @@ rows alone.
 - **`429` from the gateway**: more than 10 calls per minute to login, register, refresh or the
   password change from one IP (burst 5), or more than 50 req/s overall. Wait a minute.
 - **`413`**: the request body is over 1 MB.
-- **`404` from `localhost:8090`**: the path is not one of the [gateway routes](#routes) (Swagger,
+- **`404` from `localhost:8090/api/...`**: the path is not one of the [gateway routes](#routes) (Swagger,
   health and JWKS are not exposed; use the `gateway-debug` profile or `docker-compose.dev.yml`).
 - **`connection refused` on 3000, 3001, 8000 or 8081**: expected; those ports are only published
   with `docker-compose.dev.yml`.

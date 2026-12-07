@@ -16,7 +16,7 @@ updates:
         patterns: ["*"]
     # A Postgres major version cannot start on a data directory written by the previous one
     # (dump and restore, or recreate the volumes), so a major upgrade is planned on its own,
-    # checked against every service. The 16-alpine tag still receives patch releases.
+    # checked against every service. Minor and patch bumps of the exact 16.x tag still come weekly.
     ignore:
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]

@@ -3,6 +3,10 @@
 # (added later) connect via the internal names (kafka:29092, postgres-orders:5432, ...).
 name: ecommerce
 
+# Every pulled image has an exact version tag (never latest or a floating major), so a fresh
+# pull starts the same versions that wrote the volumes; Dependabot proposes the bumps. A
+# Postgres or MongoDB major upgrade needs a data migration, never just a tag change.
+
 # Token issuer and audience, defined once: Identity signs with them, Orders and Notifications
 # verify against them. Override from the host environment (JWT_ISSUER, JWT_AUDIENCE).
 x-jwt:
@@ -72,7 +76,7 @@ services:
 
   # ---------------------------------------------------------------- Postgres, one per service
   postgres-orders:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_DB: orders
@@ -89,7 +93,7 @@ services:
       retries: 10
 
   postgres-inventory:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_DB: inventory
@@ -106,7 +110,7 @@ services:
       retries: 10
 
   postgres-payments:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_DB: payments
@@ -123,7 +127,7 @@ services:
       retries: 10
 
   postgres-identity:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_DB: identity
@@ -140,7 +144,7 @@ services:
       retries: 10
 
   postgres-ai:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_DB: ecommerce_ai
@@ -159,7 +163,7 @@ services:
   # ---------------------------------------------------------------- MongoDB (document stores)
   # Orders read model (CQRS projection) and Notifications log.
   mongo:
-    image: mongo:9
+    image: mongo:9.0.8
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: mongo_user
@@ -458,7 +462,7 @@ services:
   # File provider only (gateway/, mounted read-only); no Docker socket; dashboard and API off.
   gateway:
     profiles: ["apps"]
-    image: traefik:v3.8
+    image: traefik:v3.8.0
     restart: unless-stopped
     depends_on:
       web:
@@ -487,7 +491,7 @@ services:
   # 9081 (Inventory), 9080 (Notifications), 9002 (AI). Bound to loopback, never exposed.
   gateway-debug:
     profiles: ["gateway-debug"]
-    image: traefik:v3.8
+    image: traefik:v3.8.0
     restart: "no"
     volumes:
       - ./gateway/debug:/etc/traefik:ro

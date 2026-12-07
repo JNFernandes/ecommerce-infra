@@ -15,6 +15,8 @@ This repository is the front door: the Docker Compose stack, the Traefik gateway
 
 ## Architecture
 
+![Platform architecture](docs/platform-architecture.svg)
+
 ```mermaid
 flowchart LR
   subgraph aisvc ["ai service"]

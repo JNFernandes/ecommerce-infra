@@ -22,3 +22,7 @@ services:
     ports: ["8002:8002"]
     environment:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+  # The web container on its own (nginx, port 8080 inside). 8081 is Inventory's above. Without the
+  # gateway in front, /api answers 404 here, so use http://localhost:8090 for the working app.
+  web:
+    ports: ["8083:8080"]

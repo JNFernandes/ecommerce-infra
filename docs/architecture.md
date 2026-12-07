@@ -1,6 +1,6 @@
 # E-commerce platform architecture
 
-The platform is one gateway in front of six backend services and a React app, joined by Kafka events. The design holds without any service being built, and a three-service slice is enough to run the whole story.
+The platform is one gateway in front of six backend services and a React app, joined by Kafka events. `docker compose --profile apps` builds and runs all of them; the full order flow needs Orders, Payments and Inventory together.
 
 ## At a glance
 
@@ -17,18 +17,18 @@ flowchart LR
   inventory <--> kafka
   ai <--> kafka
   kafka --> notifications
-  identity -. "signing keys (JWKS)" .-> orders
+  identity -. "signing keys (JWKS)" .-> orders & notifications & ai
 ```
 
 The browser reaches every HTTP service through the gateway. Orders, Payments, Inventory, Notifications and the AI service exchange events over Kafka. Identity issues the tokens the other services verify, and the AI service's MCP endpoint is not exposed through the gateway.
 
 ## Services
 
-Each service owns its data and speaks to the others through documented REST or GraphQL calls and Kafka events. The browser reaches everything through one gateway.
+Each service owns its data and talks to the others only through Kafka events. The two HTTP exceptions are documented in `events.md`: services fetch Identity's signing keys (JWKS) to verify tokens, and the AI service calls the platform APIs through the gateway with the caller's own token. The browser reaches everything through one gateway.
 
 | Service | Stack | Responsibility |
 |---|---|---|
-| Gateway | Traefik, port 8090 | Single origin for the app and the APIs; strips only the `/api` prefix; the AI service's `/mcp` is not exposed |
+| Gateway | Traefik, port 8090 | Single origin for the app and the APIs; strips the gateway prefix per route (for example `/api/identity/auth/...` to `/auth/...`); the AI service's `/mcp` is not exposed |
 | Identity | NestJS | Registration and sign-in; issues RS256 JWTs and publishes the signing keys (JWKS); roles CUSTOMER and ADMIN |
 | Orders | NestJS | Creates and tracks orders (REST and GraphQL); order status moves from PENDING to CONFIRMED or CANCELLED |
 | Payments | .NET | Reacts to orders through events; no HTTP API |
@@ -61,7 +61,7 @@ Kafka carries the order outcome between services. The platform's `events.md` is 
 | `inventory.stock-rejected` | Inventory | AI triage worker | Reservation id and the order id to use |
 | `ai.order-triage-completed` | AI | Notifications | Order id, cause, explanation, suggested action, confidence, prompt version, model id |
 
-Every event carries an event id, an occurrence time, an aggregate id and a version. The triage cause is one of PAYMENT_FAILED, STOCK_REJECTED, CANCELLED_BY_USER or UNKNOWN.
+Every event carries an event id, an occurrence time, an aggregate id and a version. The triage cause is one of PAYMENT_FAILED, INSUFFICIENT_STOCK, UNKNOWN_PRODUCT, CANCELLATION_REQUESTED or UNKNOWN.
 
 The AI service is described in more detail in the `ecommerce-ai` repository: `docs/architecture.md`.
 

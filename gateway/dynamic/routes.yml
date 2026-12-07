@@ -70,7 +70,7 @@ http:
       service: notifications
 
     # Allowlist, not a prefix: a new AI endpoint is exposed only when added here. /mcp must never
-    # be (internal tool protocol; see the README, "API gateway").
+    # be (internal tool protocol; see docs/operations.md, "API gateway").
     ai:
       entryPoints: [web]
       rule: Path(`/api/ai/health`)

@@ -323,7 +323,7 @@ Besides the Orders API (REST to place, cancel and confirm orders; GraphQL read m
 | Notifications read API | `http://localhost:8000` | Read-only access to recorded notifications, see [below](#notifications-read-api). | implemented |
 
 Both read their service's own database only. All three APIs allow browser calls from the origins
-in `CORS_ALLOWED_ORIGINS` (see the README).
+in `CORS_ALLOWED_ORIGINS` (see [operations](operations.md#cors)).
 
 ## Notifications read API
 

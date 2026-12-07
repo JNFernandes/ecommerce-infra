@@ -387,7 +387,7 @@ services:
   # while PostgreSQL is down, so the healthcheck uses the liveness probe /health. It calls the
   # platform APIs through the gateway with the caller's own token (docs/events.md, HTTP APIs).
   # Port 8002, no host port (docker-compose.dev.yml publishes it). Through the gateway only
-  # /api/ai/health is exposed; /mcp stays internal (see the README, "API gateway").
+  # /api/ai/health is exposed; /mcp stays internal (see docs/operations.md, "API gateway").
   # The LLM settings come from the host environment. ANTHROPIC_API_KEY is never committed: empty
   # unless set on the host, and then every LLM step uses its deterministic fallback.
   ai:

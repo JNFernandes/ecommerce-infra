@@ -163,7 +163,7 @@ services:
   # ---------------------------------------------------------------- MongoDB (document stores)
   # Orders read model (CQRS projection) and Notifications log.
   mongo:
-    image: mongo:9.0.8
+    image: mongo:9.0.9
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: mongo_user
@@ -462,7 +462,7 @@ services:
   # File provider only (gateway/, mounted read-only); no Docker socket; dashboard and API off.
   gateway:
     profiles: ["apps"]
-    image: traefik:v3.8.0
+    image: traefik:v3.8.2
     restart: unless-stopped
     depends_on:
       web:
@@ -491,7 +491,7 @@ services:
   # 9081 (Inventory), 9080 (Notifications), 9002 (AI). Bound to loopback, never exposed.
   gateway-debug:
     profiles: ["gateway-debug"]
-    image: traefik:v3.8.0
+    image: traefik:v3.8.2
     restart: "no"
     volumes:
       - ./gateway/debug:/etc/traefik:ro
